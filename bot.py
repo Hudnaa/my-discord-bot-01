@@ -5,7 +5,6 @@ import os
 import threading
 import time
 from flask import Flask
-from datetime import datetime
 
 # ========== Web Server ==========
 app = Flask(__name__)
@@ -79,16 +78,13 @@ async def announce(
             )
             return
 
-        # ========== สร้างการ์ดสีฟ้า (ไม่มีชื่อผู้ประกาศ) ==========
-        now = datetime.now()
-        time_str = now.strftime("%H:%M")
-        date_str = "วันนี้"
-
+        # ========== สร้างการ์ด ==========
         embed = discord.Embed(
             description=ข้อความ,
             color=0x00BFFF
         )
 
+        # ลิงก์ (ถ้ามี)
         if ลิงก์:
             embed.add_field(
                 name="🔗 ลิงก์เพิ่มเติม",
@@ -96,14 +92,13 @@ async def announce(
                 inline=False
             )
 
-        # ส่วนท้าย (ไม่มีชื่อ)
-        embed.set_footer(text=f"⏰ {date_str} เวลา {time_str}")
-
-        # ถ้ามีรูปภาพ
+        # รูปภาพ (ถ้ามี)
         if รูปภาพ:
             embed.set_image(url=รูปภาพ.url)
 
-        # ========== ส่ง @everyone + การ์ด ==========
+        # **ไม่มี set_author, set_footer อีกแล้ว!**
+
+        # ========== ส่งข้อความ ==========
         await interaction.response.send_message(
             content="@everyone",
             embed=embed
