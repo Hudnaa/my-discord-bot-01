@@ -21,6 +21,7 @@ def run_web():
 # ========== Discord Bot ==========
 intents = discord.Intents.default()
 intents.message_content = True
+intents.members = True  # ต้องเปิดเพื่อดึงข้อมูลสมาชิก
 
 bot = commands.Bot(command_prefix='!', intents=intents)
 
@@ -41,6 +42,9 @@ async def on_disconnect():
 async def on_resumed():
     print("✅ บอทเชื่อมต่อใหม่แล้ว")
 
+# ============================================================
+# 📢 คำสั่ง /ประกาศ
+# ============================================================
 @bot.tree.command(name="ประกาศ", description="ประกาศข้อความพร้อม @everyone (แนบรูป/ลิงก์ได้)")
 @app_commands.describe(
     ข้อความ="ข้อความที่ต้องการประกาศ",
@@ -54,7 +58,6 @@ async def announce(
     ลิงก์: str = None
 ):
     try:
-        # เช็คสิทธิ์ @everyone
         if not interaction.guild.me.guild_permissions.mention_everyone:
             await interaction.response.send_message(
                 "❌ บอทไม่มีสิทธิ์ใช้ @everyone",
@@ -62,7 +65,6 @@ async def announce(
             )
             return
 
-        # ตรวจสอบลิงก์
         if ลิงก์ and not ลิงก์.startswith(('http://', 'https://')):
             await interaction.response.send_message(
                 "⚠️ ลิงก์ไม่ถูกต้อง ต้องขึ้นต้นด้วย http:// หรือ https://",
@@ -70,7 +72,6 @@ async def announce(
             )
             return
 
-        # ตรวจสอบรูปภาพ
         if รูปภาพ and not รูปภาพ.content_type.startswith('image/'):
             await interaction.response.send_message(
                 "⚠️ ไฟล์ที่แนบไม่ใช่รูปภาพ",
@@ -78,13 +79,11 @@ async def announce(
             )
             return
 
-        # ========== สร้างการ์ด ==========
         embed = discord.Embed(
             description=ข้อความ,
             color=0x00BFFF
         )
 
-        # ลิงก์ (ถ้ามี)
         if ลิงก์:
             embed.add_field(
                 name="🔗 ลิงก์เพิ่มเติม",
@@ -92,13 +91,9 @@ async def announce(
                 inline=False
             )
 
-        # รูปภาพ (ถ้ามี)
         if รูปภาพ:
             embed.set_image(url=รูปภาพ.url)
 
-        # **ไม่มี set_author, set_footer อีกแล้ว!**
-
-        # ========== ส่งข้อความ ==========
         await interaction.response.send_message(
             content="@everyone",
             embed=embed
@@ -112,7 +107,86 @@ async def announce(
                 ephemeral=True
             )
 
-# ========== รันบอท ==========
+# ============================================================
+# 🔨 คำสั่ง /ban
+# ============================================================
+@bot.tree.command(name="ban", description="แบนสมาชิกพร้อมเหตุผล")
+@app_commands.describe(
+    ผู้ใช้="สมาชิกที่ต้องการแบน",
+    สาเหตุ="สาเหตุที่แบน (ไม่บังคับ)"
+)
+async def ban(
+    interaction: discord.Interaction,
+    ผู้ใช้: discord.Member,
+    สาเหตุ: str = None
+):
+    try:
+        if not interaction.user.guild_permissions.ban_members:
+            await interaction.response.send_message(
+                "❌ คุณไม่มีสิทธิ์แบนสมาชิก",
+                ephemeral=True
+            )
+            return
+
+        if not interaction.guild.me.guild_permissions.ban_members:
+            await interaction.response.send_message(
+                "❌ บอทไม่มีสิทธิ์แบนสมาชิก",
+                ephemeral=True
+            )
+            return
+
+        if ผู้ใช้.id == interaction.user.id:
+            await interaction.response.send_message(
+                "❌ คุณไม่สามารถแบนตัวเองได้",
+                ephemeral=True
+            )
+            return
+
+        if ผู้ใช้.id == bot.user.id:
+            await interaction.response.send_message(
+                "❌ คุณไม่สามารถแบนบอทได้",
+                ephemeral=True
+            )
+            return
+
+        if ผู้ใช้.top_role >= interaction.guild.me.top_role:
+            await interaction.response.send_message(
+                "❌ ไม่สามารถแบนสมาชิกที่มีบทบาทสูงกว่าหรือเท่ากับบอทได้",
+                ephemeral=True
+            )
+            return
+
+        ban_reason = สาเหตุ if สาเหตุ else "ไม่มีสาเหตุ"
+        await ผู้ใช้.ban(reason=f"แบนโดย {interaction.user} | {ban_reason}")
+
+        embed = discord.Embed(
+            title="🔨 ผู้ใช้ถูกแบนแล้ว",
+            color=discord.Color.red()
+        )
+        embed.set_thumbnail(url=ผู้ใช้.display_avatar.url)
+        embed.add_field(name="👤 ผู้ถูกแบน", value=ผู้ใช้.mention, inline=False)
+        embed.add_field(name="👮 ผู้แบน", value=interaction.user.mention, inline=False)
+        embed.add_field(name="📝 สาเหตุ", value=ban_reason, inline=False)
+        embed.timestamp = discord.utils.utcnow()
+
+        await interaction.response.send_message(embed=embed)
+
+    except discord.Forbidden:
+        await interaction.response.send_message(
+            "❌ บอทไม่ได้รับอนุญาตให้แบนสมาชิกนี้ (อาจมีบทบาทสูงกว่า)",
+            ephemeral=True
+        )
+    except Exception as e:
+        print(f"❌ Error: {e}")
+        if not interaction.response.is_done():
+            await interaction.response.send_message(
+                f"❌ เกิดข้อผิดพลาด: {e}",
+                ephemeral=True
+            )
+
+# ============================================================
+# 🚀 รันบอท
+# ============================================================
 def run_bot():
     token = os.environ.get('DISCORD_TOKEN')
     if not token:
