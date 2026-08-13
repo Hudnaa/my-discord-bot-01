@@ -3,12 +3,9 @@ from discord.ext import commands
 from discord import app_commands
 import os
 import threading
-import logging
 import asyncio
 from flask import Flask
-
-# ========== ตั้งค่า Logging ==========
-logging.basicConfig(level=logging.INFO)
+from datetime import datetime
 
 # ========== Web Server ==========
 app = Flask(__name__)
@@ -38,9 +35,12 @@ async def on_ready():
         print(f'❌ ซิงค์ผิดพลาด: {e}')
 
 @bot.event
-async def on_error(event, *args, **kwargs):
-    """ดัก Error ทั่วไปไม่ให้บอทดับ"""
-    print(f'⚠️ เกิด Error ใน {event}: {args}')
+async def on_disconnect():
+    print("⚠️ บอท Disconnect แล้ว!")
+
+@bot.event
+async def on_resumed():
+    print("✅ บอทเชื่อมต่อใหม่แล้ว")
 
 @bot.tree.command(name="ประกาศ", description="ประกาศข้อความพร้อม @everyone (แนบรูป/ลิงก์ได้)")
 @app_commands.describe(
@@ -55,6 +55,7 @@ async def announce(
     ลิงก์: str = None
 ):
     try:
+        # เช็คสิทธิ์ @everyone
         if not interaction.guild.me.guild_permissions.mention_everyone:
             await interaction.response.send_message(
                 "❌ บอทไม่มีสิทธิ์ใช้ @everyone",
@@ -62,25 +63,51 @@ async def announce(
             )
             return
 
-        content = f"@everyone {ข้อความ}"
+        # ตรวจสอบลิงก์
+        if ลิงก์ and not ลิงก์.startswith(('http://', 'https://')):
+            await interaction.response.send_message(
+                "⚠️ ลิงก์ไม่ถูกต้อง ต้องขึ้นต้นด้วย http:// หรือ https://",
+                ephemeral=True
+            )
+            return
 
+        # ตรวจสอบรูปภาพ
+        if รูปภาพ and not รูปภาพ.content_type.startswith('image/'):
+            await interaction.response.send_message(
+                "⚠️ ไฟล์ที่แนบไม่ใช่รูปภาพ",
+                ephemeral=True
+            )
+            return
+
+        # ========== สร้างข้อความรูปแบบสวยงาม ==========
+        
+        # หัวข้อประกาศ (แก้ไข emoji ได้ตามชอบ)
+        header = "✨ 👑👏"
+        
+        # ชื่อผู้ประกาศ (ใช้ Display Name)
+        announcer_name = interaction.user.display_name
+        
+        # วันที่และเวลา
+        now = datetime.now()
+        time_str = now.strftime("%H:%M")
+        date_str = "วันนี้"  # หรือจะใช้ now.strftime("%d/%m/%Y") ก็ได้
+        
+        # สร้างเนื้อหาข้อความ
+        content = f"{header}\n"
+        content += f"**{announcer_name}**\n"
+        content += f"@everyone\n\n"
+        content += f"👍 **ประกาศจากแอดมิน**\n"
+        content += f"{ข้อความ}\n"
+        
+        # ถ้ามีลิงก์
         if ลิงก์:
-            if not ลิงก์.startswith(('http://', 'https://')):
-                await interaction.response.send_message(
-                    "⚠️ ลิงก์ไม่ถูกต้อง ต้องขึ้นต้นด้วย http:// หรือ https://",
-                    ephemeral=True
-                )
-                return
-            content += f"\n\n🔗 {ลิงก์}"
+            content += f"\n🔗 {ลิงก์}\n"
+        
+        # ส่วนท้าย
+        content += f"\n🔗 ประกาศโดย {announcer_name} | {date_str} เวลา {time_str}"
 
-        if รูปภาพ is not None:
-            if not รูปภาพ.content_type or not รูปภาพ.content_type.startswith('image/'):
-                await interaction.response.send_message(
-                    "⚠️ ไฟล์ที่แนบไม่ใช่รูปภาพ",
-                    ephemeral=True
-                )
-                return
-
+        # ========== ส่งข้อความ ==========
+        if รูปภาพ:
             await interaction.response.send_message(
                 content=content,
                 file=await รูปภาพ.to_file()
@@ -89,23 +116,20 @@ async def announce(
             await interaction.response.send_message(content=content)
 
     except Exception as e:
-        print(f"❌ Error ในคำสั่งประกาศ: {e}")
-        # ถ้ายังไม่ได้ตอบ ให้ตอบ error
+        print(f"❌ Error: {e}")
         if not interaction.response.is_done():
             await interaction.response.send_message(
                 f"❌ เกิดข้อผิดพลาด: {e}",
                 ephemeral=True
             )
 
-# ========== รันทั้ง Web และ Bot ==========
+# ========== รันบอท ==========
 def run_bot():
     token = os.environ.get('DISCORD_TOKEN')
     if not token:
         print("❌ ไม่พบ DISCORD_TOKEN")
         return
 
-    # ใช้ bot.run() ที่มี auto-reconnect อยู่แล้ว
-    # แต่เพิ่มการ retry หาก disconnect
     while True:
         try:
             bot.run(token, reconnect=True)
@@ -116,10 +140,8 @@ def run_bot():
             time.sleep(10)
 
 if __name__ == "__main__":
-    # รัน Flask ใน Thread
     web_thread = threading.Thread(target=run_web)
     web_thread.daemon = True
     web_thread.start()
 
-    # รันบอทใน main thread
     run_bot()
