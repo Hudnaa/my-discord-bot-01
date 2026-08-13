@@ -3,11 +3,11 @@ from discord.ext import commands
 from discord import app_commands
 import os
 import threading
-import asyncio
+import time
 from flask import Flask
 from datetime import datetime
 
-# ========== Web Server ==========
+# ========== Web Server (ให้ UptimeRobot ปั๊ม) ==========
 app = Flask(__name__)
 
 @app.route('/')
@@ -79,41 +79,47 @@ async def announce(
             )
             return
 
-        # ========== สร้างข้อความรูปแบบสวยงาม ==========
-        
-        # หัวข้อประกาศ (แก้ไข emoji ได้ตามชอบ)
-        header = "✨ 👑👏"
-        
-        # ชื่อผู้ประกาศ (ใช้ Display Name)
+        # ========== สร้างการ์ดสีฟ้าสวยๆ ==========
         announcer_name = interaction.user.display_name
-        
-        # วันที่และเวลา
         now = datetime.now()
         time_str = now.strftime("%H:%M")
-        date_str = "วันนี้"  # หรือจะใช้ now.strftime("%d/%m/%Y") ก็ได้
-        
-        # สร้างเนื้อหาข้อความ
-        content = f"{header}\n"
-        content += f"**{announcer_name}**\n"
-        content += f"@everyone\n\n"
-        content += f"👍 **ประกาศจากแอดมิน**\n"
-        content += f"{ข้อความ}\n"
-        
+        date_str = "วันนี้"
+
+        # สร้าง Embed สีฟ้า (เปลี่ยนสีได้ตรงนี้)
+        embed = discord.Embed(
+            title="✨ ประกาศจากแอดมิน ✨",
+            description=ข้อความ,
+            color=0x00BFFF  # สีฟ้าเจิดจ้า (Deep Sky Blue)
+        )
+
         # ถ้ามีลิงก์
         if ลิงก์:
-            content += f"\n🔗 {ลิงก์}\n"
-        
-        # ส่วนท้าย
-        content += f"\n🔗 ประกาศโดย {announcer_name} | {date_str} เวลา {time_str}"
-
-        # ========== ส่งข้อความ ==========
-        if รูปภาพ:
-            await interaction.response.send_message(
-                content=content,
-                file=await รูปภาพ.to_file()
+            embed.add_field(
+                name="🔗 ลิงก์เพิ่มเติม",
+                value=f"[คลิกที่นี่]({ลิงก์})",
+                inline=False
             )
-        else:
-            await interaction.response.send_message(content=content)
+
+        # ตั้งชื่อผู้ประกาศพร้อมรูปโปรไฟล์
+        embed.set_author(
+            name=announcer_name,
+            icon_url=interaction.user.avatar.url if interaction.user.avatar else None
+        )
+
+        # ตั้งส่วนท้าย (เวลา)
+        embed.set_footer(
+            text=f"⏰ ประกาศโดย {announcer_name} | {date_str} เวลา {time_str}"
+        )
+
+        # ถ้ามีรูปภาพ ให้แสดงในตัวการ์ด
+        if รูปภาพ:
+            embed.set_image(url=รูปภาพ.url)
+
+        # ========== ส่งข้อความพร้อมแท็ก @everyone และการ์ด ==========
+        await interaction.response.send_message(
+            content="@everyone",
+            embed=embed
+        )
 
     except Exception as e:
         print(f"❌ Error: {e}")
@@ -123,11 +129,11 @@ async def announce(
                 ephemeral=True
             )
 
-# ========== รันบอท ==========
+# ========== รันบอท (Auto-Restart ถ้าดับ) ==========
 def run_bot():
     token = os.environ.get('DISCORD_TOKEN')
     if not token:
-        print("❌ ไม่พบ DISCORD_TOKEN")
+        print("❌ ไม่พบ DISCORD_TOKEN ใน Environment Variables")
         return
 
     while True:
@@ -136,12 +142,13 @@ def run_bot():
         except Exception as e:
             print(f"❌ บอท Crash: {e}")
             print("🔄 กำลัง restart ใน 10 วินาที...")
-            import time
             time.sleep(10)
 
 if __name__ == "__main__":
+    # รัน Flask ใน Thread แยก
     web_thread = threading.Thread(target=run_web)
     web_thread.daemon = True
     web_thread.start()
-
+    
+    # รันบอท
     run_bot()
