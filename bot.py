@@ -7,7 +7,7 @@ import time
 from flask import Flask
 from datetime import datetime
 
-# ========== Web Server (ให้ UptimeRobot ปั๊ม) ==========
+# ========== Web Server ==========
 app = Flask(__name__)
 
 @app.route('/')
@@ -79,20 +79,16 @@ async def announce(
             )
             return
 
-        # ========== สร้างการ์ดสีฟ้าสวยๆ ==========
-        announcer_name = interaction.user.display_name
+        # ========== สร้างการ์ดสีฟ้า (ไม่มีชื่อผู้ประกาศ) ==========
         now = datetime.now()
         time_str = now.strftime("%H:%M")
         date_str = "วันนี้"
 
-        # สร้าง Embed สีฟ้า (เปลี่ยนสีได้ตรงนี้)
         embed = discord.Embed(
-            title="✨ ประกาศจากแอดมิน ✨",
             description=ข้อความ,
-            color=0x00BFFF  # สีฟ้าเจิดจ้า (Deep Sky Blue)
+            color=0x00BFFF
         )
 
-        # ถ้ามีลิงก์
         if ลิงก์:
             embed.add_field(
                 name="🔗 ลิงก์เพิ่มเติม",
@@ -100,22 +96,14 @@ async def announce(
                 inline=False
             )
 
-        # ตั้งชื่อผู้ประกาศพร้อมรูปโปรไฟล์
-        embed.set_author(
-            name=announcer_name,
-            icon_url=interaction.user.avatar.url if interaction.user.avatar else None
-        )
+        # ส่วนท้าย (ไม่มีชื่อ)
+        embed.set_footer(text=f"⏰ {date_str} เวลา {time_str}")
 
-        # ตั้งส่วนท้าย (เวลา)
-        embed.set_footer(
-            text=f"⏰ ประกาศโดย {announcer_name} | {date_str} เวลา {time_str}"
-        )
-
-        # ถ้ามีรูปภาพ ให้แสดงในตัวการ์ด
+        # ถ้ามีรูปภาพ
         if รูปภาพ:
             embed.set_image(url=รูปภาพ.url)
 
-        # ========== ส่งข้อความพร้อมแท็ก @everyone และการ์ด ==========
+        # ========== ส่ง @everyone + การ์ด ==========
         await interaction.response.send_message(
             content="@everyone",
             embed=embed
@@ -129,11 +117,11 @@ async def announce(
                 ephemeral=True
             )
 
-# ========== รันบอท (Auto-Restart ถ้าดับ) ==========
+# ========== รันบอท ==========
 def run_bot():
     token = os.environ.get('DISCORD_TOKEN')
     if not token:
-        print("❌ ไม่พบ DISCORD_TOKEN ใน Environment Variables")
+        print("❌ ไม่พบ DISCORD_TOKEN")
         return
 
     while True:
@@ -145,10 +133,7 @@ def run_bot():
             time.sleep(10)
 
 if __name__ == "__main__":
-    # รัน Flask ใน Thread แยก
     web_thread = threading.Thread(target=run_web)
     web_thread.daemon = True
     web_thread.start()
-    
-    # รันบอท
     run_bot()
